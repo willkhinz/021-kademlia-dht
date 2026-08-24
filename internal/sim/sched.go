@@ -45,7 +45,7 @@ type event struct {
 
 type eventHeap []*event
 
-func (h eventHeap) Len() int           { return len(h) }
+func (h eventHeap) Len() int { return len(h) }
 func (h eventHeap) Less(i, j int) bool {
 	if h[i].when != h[j].when {
 		return h[i].when < h[j].when
@@ -192,9 +192,9 @@ func NewScheduler(seed uint64) *Scheduler {
 	}
 }
 
-func (s *Scheduler) Now() Time            { return s.now }
-func (s *Scheduler) EventsProcessed() uint64 { return s.events }
-func (s *Scheduler) Rng() *rand.Rand      { return s.rng }
+func (s *Scheduler) Now() Time                       { return s.now }
+func (s *Scheduler) EventsProcessed() uint64         { return s.events }
+func (s *Scheduler) Rng() *rand.Rand                 { return s.rng }
 func (s *Scheduler) SetLogger(fn func(Time, string)) { s.logFn = fn }
 
 func (s *Scheduler) Logf(format string, args ...any) {

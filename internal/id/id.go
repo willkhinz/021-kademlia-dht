@@ -139,7 +139,7 @@ func RandomInBucket(self ID, i int, nextUint64 func() uint64) ID {
 	bs := shared / 8
 	bb := uint(shared % 8)
 	flip := byte(1) << (7 - bb)
-	out[bs] = (out[bs] & ^flip) | (self[bs]&flip)^flip
+	out[bs] = (out[bs] & ^flip) | (self[bs] & flip) ^ flip
 	return out
 }
 

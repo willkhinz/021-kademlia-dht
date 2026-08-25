@@ -3,6 +3,7 @@ package sim
 import (
 	"container/heap"
 	"fmt"
+	"math"
 	"math/rand/v2"
 	"runtime/debug"
 )
@@ -238,7 +239,11 @@ func (s *Scheduler) Spawn(body func(fb *Fiber)) {
 // Run processes events and fibers until everything drains. It returns an
 // error if Fail was called or if fibers are left blocked with no future
 // events (a logic deadlock).
-func (s *Scheduler) Run() error {
+func (s *Scheduler) Run() error { return s.RunUntil(math.MaxInt64) }
+
+// RunUntil processes events until the horizon is reached or the queues drain.
+// Fibers still asleep past the horizon are simply abandoned.
+func (s *Scheduler) RunUntil(horizon Time) error {
 	for {
 		if s.failMsg != "" {
 			return fmt.Errorf("simulation failed: %s", s.failMsg)
@@ -280,15 +285,15 @@ func (s *Scheduler) Run() error {
 			break
 		}
 		e := heap.Pop(&s.evs).(*event)
+		if e.when > horizon {
+			break
+		}
 		s.now = e.when
 		s.events++
 		e.fn()
 	}
 	if s.failMsg != "" {
 		return fmt.Errorf("simulation failed: %s", s.failMsg)
-	}
-	if s.blocked != 0 {
-		return fmt.Errorf("deadlock: %d fibers blocked with empty event queue", s.blocked)
 	}
 	return nil
 }

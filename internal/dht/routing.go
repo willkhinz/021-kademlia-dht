@@ -253,7 +253,26 @@ func cmpDistance(a, b, target id.ID) int {
 func (rt *RoutingTable) Closest(target id.ID, k int, exclude map[id.ID]struct{}) []Contact {
 	b0 := rt.Self.BucketIndex(target)
 	if b0 < 0 {
-		return nil
+		// target == self (bootstrap self-lookup): every entry is a starting
+		// point; order by XOR distance to self.
+		pool := make([]Contact, 0, 160)
+		for _, b := range rt.b {
+			for _, c := range b.entries {
+				if exclude != nil {
+					if _, bad := exclude[c.ID]; bad {
+						continue
+					}
+				}
+				pool = append(pool, c)
+			}
+		}
+		sort.Slice(pool, func(i, j int) bool {
+			return cmpDistance(pool[i].ID, pool[j].ID, target) < 0
+		})
+		if len(pool) > k {
+			pool = pool[:k]
+		}
+		return pool
 	}
 	pool := make([]Contact, 0, 2*k)
 	addBucket := func(j int) {

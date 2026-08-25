@@ -73,6 +73,9 @@ func (n *Node) Handle(req *Msg) *Msg {
 	if !n.alive {
 		return nil
 	}
+	if req.Kind.IsRequest() && req.From.Public {
+		n.admit(req.From)
+	}
 	n.RecvRPC[kindIdx(req.Kind)]++
 	switch req.Kind {
 	case MsgPing:
@@ -105,20 +108,20 @@ func (n *Node) closestFor(key id.ID, requester Contact) []Contact {
 	return cs
 }
 
-// Admit runs routing-table admission for a peer we just interacted with.
-// Public contacts only. Returns an optional eviction-ping target that the
-// CALLER must probe (node layer wraps this in a fiber).
-func (n *Node) Admit(peer Contact) (ping *Contact) {
-	if !peer.Public || peer.ID == n.ID {
-		return nil
+// admit runs routing-table admission for a peer that just talked to us.
+// If a full bucket requires an LRS liveness check, an eviction-ping fiber is
+// spawned automatically (bounded to one outstanding probe per bucket by the
+// routing table).
+func (n *Node) admit(peer Contact) {
+	if peer.ID == n.ID {
+		return
 	}
 	n.Table.Seen(peer.ID)
 	act, lrs := n.Table.PlanInsert(peer)
 	if act == ActionPinging {
-		c := lrs
-		return &c
+		l := lrs
+		n.Env.Go(func(fb *sim.Fiber) { EvictPing(fb, n, l) })
 	}
-	return nil
 }
 
 // CallRPC performs one blocking RPC round trip from within a fiber.

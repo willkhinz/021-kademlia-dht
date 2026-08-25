@@ -52,7 +52,7 @@ func storeRound(fb *sim.Fiber, n *Node, key id.ID, value []byte, ttlNs int64, ta
 			}
 			for i := range group {
 				i := i
-				req := &Msg{Kind: MsgStore, Key: key, Value: value, TTL: ttlNs}
+				req := &Msg{Kind: MsgStore, From: n.SelfContact(), Key: key, Value: value, TTL: ttlNs}
 				n.SentRPC[kindIdx(MsgStore)]++
 				n.Env.SendRequest(n, group[i], req, func(r *Msg) {
 					if resps[i] == nil {

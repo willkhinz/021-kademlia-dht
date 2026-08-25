@@ -69,6 +69,24 @@ func (st *lkState) pickUnqueried(limit int) []Contact {
 	return out
 }
 
+// pickNearUnqueried selects unqueried candidates strictly closer than the
+// given XOR-distance bit-length bound, used by the final sweep.
+func (st *lkState) pickNearUnqueried(maxBitLen int, limit int) []Contact {
+	var out []Contact
+	for _, c := range st.cands {
+		if c.ID.Xor(st.target).BitLen() > maxBitLen {
+			break // sorted: everything beyond is farther
+		}
+		if st.attempt[c.ID]&qQueried == 0 {
+			out = append(out, c)
+			if len(out) == limit {
+				break
+			}
+		}
+	}
+	return out
+}
+
 // topResolved reports whether every candidate among the current best-k has
 // been attempted (queried or failed). That is Kademlia's termination rule:
 // no unexplored contact can be closer than the worst verified result.
@@ -115,7 +133,7 @@ func dispatchRound(fb *sim.Fiber, n *Node, batch []Contact, target id.ID, wantVa
 		}
 		for i := range batch {
 			i := i
-			req := &Msg{Key: target}
+			req := &Msg{From: n.SelfContact(), Key: target}
 			if wantVal {
 				req.Kind = MsgFindValue
 			} else {
@@ -144,18 +162,35 @@ func dispatchRound(fb *sim.Fiber, n *Node, batch []Contact, target id.ID, wantVa
 }
 
 // IterativeLookup performs the classic Kademlia iterative lookup with alpha
-// concurrency, strict termination (all current best-k attempted), and a hard
-// RPC cap.
+// concurrency, strict termination (all current best-k attempted), a bounded
+// final sweep of near-target candidates, and a hard RPC cap.
 func IterativeLookup(fb *sim.Fiber, n *Node, target id.ID, wantValue bool) *LookupResult {
 	st := newLkState(n, target, wantValue)
-	for _, c := range n.Table.Closest(target, 2*n.Cfg.K, map[id.ID]struct{}{n.ID: {}}) {
+	seedW := 2 * n.Cfg.K
+	for _, c := range n.Table.Closest(target, seedW, map[id.ID]struct{}{n.ID: {}}) {
 		st.add(c)
 	}
 	res := &LookupResult{}
+	swept := false
 	for {
 		batch := st.pickUnqueried(n.Cfg.Alpha)
 		if len(batch) == 0 {
-			break
+			if !swept && st.topResolved() && res.RPCs < n.Cfg.MaxLookupRPCs {
+				// Final sweep: before declaring convergence, query any
+				// unexplored candidate within 2^ceil(worstBitLen+1) of the
+				// target. This closes the "sparse-table" gap where the true
+				// closest nodes were never anyone's listed neighbor.
+				worst := id.Bits
+				if l := len(st.cands); l > 0 {
+					c := st.cands[min(l, n.Cfg.K)-1]
+					worst = c.ID.Xor(target).BitLen() + 1
+				}
+				batch = st.pickNearUnqueried(worst, n.Cfg.Alpha+3)
+				swept = true
+			}
+			if len(batch) == 0 {
+				break
+			}
 		}
 		if res.RPCs >= n.Cfg.MaxLookupRPCs {
 			break
@@ -181,6 +216,7 @@ func IterativeLookup(fb *sim.Fiber, n *Node, target id.ID, wantValue bool) *Look
 				stop = true
 				continue
 			}
+			n.admit(c) // verified-alive peer: refresh/admit
 			for _, ct := range r.Contacts {
 				st.add(ct)
 			}

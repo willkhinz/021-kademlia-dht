@@ -295,5 +295,8 @@ func (s *Scheduler) RunUntil(horizon Time) error {
 	if s.failMsg != "" {
 		return fmt.Errorf("simulation failed: %s", s.failMsg)
 	}
+	if s.evs.Len() == 0 && s.blocked > 0 {
+		return fmt.Errorf("simulation deadlocked: %d fiber(s) blocked with no future events", s.blocked)
+	}
 	return nil
 }
